@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pengguna — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="content" hidden><div id="crud"></div></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/crud.js"></script>
+<script>
+const TITLE = "Pengguna", SUB = "Akun admin dan pengurus organisasi";
+(async () => {
+  const user = await initLayout(TITLE, SUB); if (!user) return;
+  if (user.role !== 'admin') { location.href = 'dashboard.html'; return; }
+  const orgs = await options('organisasi.php', 'id_organisasi', (o) => o.singkatan);
+  crudPage({
+    endpoint: 'users.php', idKey: 'id_user', entity: 'Pengguna', addText: 'Tambah Pengguna',
+    searchPlaceholder: 'Cari nama atau email...', labelOf: (r) => r.nama,
+    canDelete: (r) => +r.id_user !== +user.id_user,
+    filters: [{ name: 'role', label: 'Semua peran', options: [{ value: 'admin', label: 'Admin' }, { value: 'pengurus', label: 'Pengurus' }] }],
+    columns: [
+      { label: 'Nama', render: (r) => `<span class="strong">${esc(r.nama)}</span><div class="dim">${esc(r.email)}</div>` },
+      { label: 'Peran', render: (r) => (r.role === 'admin' ? '<span class="badge b-admin">admin</span>' : badge('pengurus')) },
+      { label: 'Organisasi', render: (r) => esc(r.organisasi || '—') },
+      { label: 'Dibuat', render: (r) => tgl(r.created_at) },
+    ],
+    formFields: async (row) => [
+      { name: 'nama', label: 'Nama', required: true, full: true },
+      { name: 'email', label: 'Email', type: 'email', required: true, full: true },
+      { name: 'password', label: 'Password', type: 'password', required: !row, help: row ? 'Kosongkan jika tidak ingin mengganti password.' : 'Minimal 6 karakter.' },
+      { name: 'role', label: 'Peran', type: 'select', required: true, options: [{ value: 'pengurus', label: 'Pengurus' }, { value: 'admin', label: 'Admin' }] },
+      { name: 'id_organisasi', label: 'Organisasi (untuk pengurus)', type: 'select', options: orgs, full: true },
+    ],
+    toForm: (r) => ({ ...r, password: '' }),
+    defaults: { role: 'pengurus' },
+  });
+})();
+</script>
+</body>
+</html>

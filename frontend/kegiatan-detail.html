@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detail Kegiatan — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="content" hidden>
+  <a href="kegiatan.html" style="display:inline-block;margin-bottom:12px">‹ Kembali ke daftar kegiatan</a>
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-head"><div><h2 id="kNama" style="font-size:19px">...</h2><div class="dim" id="kOrg" style="color:var(--muted)"></div></div><div id="kStatus"></div></div>
+    <div class="card-body">
+      <div id="kNote"></div>
+      <div class="detail-grid" id="kDetail"></div>
+      <p id="kDesk" style="color:var(--muted);margin:16px 0 0"></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="tabs">
+      <button class="tab active" data-tab="peserta">Panitia & Peserta</button>
+      <button class="tab" data-tab="keuangan">Keuangan</button>
+    </div>
+    <div id="tabPeserta"><div id="pesertaCrud" style="padding:0"></div></div>
+    <div id="tabKeuangan" hidden><div class="money-row" id="money"></div><div id="keuCrud"></div></div>
+  </div>
+</div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/crud.js"></script>
+<script>
+const id = qs('id');
+let K;
+(async () => {
+  const user = await initLayout('Detail Kegiatan');
+  if (!user) return;
+  await loadDetail();
+  const canManage = user.role === 'admin' || +K.id_organisasi === +user.id_organisasi;
+  const approved = !['diajukan', 'ditolak'].includes(K.status);
+
+  document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
+    tabPeserta.hidden = t.dataset.tab !== 'peserta';
+    tabKeuangan.hidden = t.dataset.tab !== 'keuangan';
+  }));
+
+  const mhsOpts = () => options('mahasiswa.php', 'id_mahasiswa', (m) => `${m.nama} (${m.nim})`);
+
+  crudPage({
+    mount: 'pesertaCrud', endpoint: 'peserta.php', baseQuery: { id_kegiatan: id }, idKey: 'id_peserta', entity: 'Peserta',
+    addText: 'Tambah Peserta', searchPlaceholder: 'Cari nama / NIM...', labelOf: (r) => r.nama,
+    canCreate: canManage && approved, canEdit: () => canManage, canDelete: () => canManage,
+    filters: [
+      { name: 'peran', label: 'Semua peran', options: [{ value: 'panitia', label: 'Panitia' }, { value: 'peserta', label: 'Peserta' }] },
+      { name: 'kehadiran', label: 'Semua kehadiran', options: ['hadir', 'tidak hadir', 'belum'].map((v) => ({ value: v, label: v })) },
+    ],
+    columns: [
+      { label: 'Mahasiswa', render: (r) => `<span class="strong">${esc(r.nama)}</span><div class="dim">${esc(r.nim)}</div>` },
+      { label: 'Prodi', key: 'prodi' },
+      { label: 'Peran', render: (r) => (r.peran === 'panitia' ? '<span class="badge b-admin">panitia</span>' : badge('peserta')) },
+      { label: 'Kehadiran', render: (r) => badge(r.kehadiran) },
+    ],
+    formFields: async () => [
+      { name: 'id_mahasiswa', label: 'Mahasiswa', type: 'select', options: await mhsOpts(), required: true, full: true },
+      { name: 'peran', label: 'Peran', type: 'select', required: true, options: [{ value: 'peserta', label: 'Peserta' }, { value: 'panitia', label: 'Panitia' }] },
+      { name: 'kehadiran', label: 'Kehadiran', type: 'select', required: true, options: ['belum', 'hadir', 'tidak hadir'].map((v) => ({ value: v, label: v })) },
+    ],
+    defaults: { peran: 'peserta', kehadiran: 'belum' },
+    beforeSubmit: (d) => ({ ...d, id_kegiatan: id }),
+    onLoad: loadDetail,
+  });
+
+  crudPage({
+    mount: 'keuCrud', endpoint: 'keuangan.php', baseQuery: { id_kegiatan: id }, idKey: 'id_keuangan', entity: 'Transaksi',
+    addText: 'Catat Transaksi', searchPlaceholder: 'Cari keterangan...', labelOf: (r) => r.keterangan,
+    canCreate: canManage, canEdit: () => canManage, canDelete: () => canManage,
+    filters: [{ name: 'jenis', label: 'Semua jenis', options: [{ value: 'pemasukan', label: 'Pemasukan' }, { value: 'pengeluaran', label: 'Pengeluaran' }] }],
+    columns: [
+      { label: 'Tanggal', render: (r) => tgl(r.tanggal) },
+      { label: 'Keterangan', key: 'keterangan' },
+      { label: 'Jenis', render: (r) => badge(r.jenis) },
+      { label: 'Jumlah', cls: 'num', render: (r) => `<b style="color:${r.jenis === 'pemasukan' ? 'var(--ok)' : 'var(--bad)'}">${r.jenis === 'pemasukan' ? '+' : '−'} ${rupiah(r.jumlah)}</b>` },
+    ],
+    formFields: async () => [
+      { name: 'jenis', label: 'Jenis', type: 'select', required: true, options: [{ value: 'pemasukan', label: 'Pemasukan' }, { value: 'pengeluaran', label: 'Pengeluaran' }] },
+      { name: 'tanggal', label: 'Tanggal', type: 'date', required: true },
+      { name: 'keterangan', label: 'Keterangan', required: true, full: true },
+      { name: 'jumlah', label: 'Jumlah (Rp)', type: 'number', required: true, full: true },
+    ],
+    defaults: { jenis: 'pengeluaran', tanggal: new Date().toISOString().slice(0, 10) },
+    beforeSubmit: (d) => ({ ...d, id_kegiatan: id }),
+    onLoad: loadDetail,
+  });
+})();
+
+async function loadDetail() {
+  K = (await api('kegiatan.php?id=' + id)).data;
+  document.title = K.nama_kegiatan + ' — SIORMAWA';
+  kNama.textContent = K.nama_kegiatan;
+  kOrg.textContent = `${K.nama_organisasi} (${K.organisasi}) · ${K.kategori}`;
+  kStatus.innerHTML = badge(K.status);
+  kNote.innerHTML = K.status === 'ditolak' ? `<div class="note bad" style="margin-bottom:16px">Ditolak: ${esc(K.catatan_admin || '-')}</div>`
+    : K.status === 'diajukan' ? '<div class="note" style="margin-bottom:16px">Menunggu verifikasi Admin Kemahasiswaan. Peserta bisa ditambahkan setelah disetujui.</div>'
+    : K.catatan_admin ? `<div class="note info" style="margin-bottom:16px">Catatan admin: ${esc(K.catatan_admin)}</div>` : '';
+  const pct = K.target_peserta > 0 ? Math.min(100, Math.round(100 * K.jumlah_peserta / K.target_peserta)) : 0;
+  kDetail.innerHTML = [
+    ['Tanggal', tgl(K.tanggal_mulai) + (K.tanggal_selesai !== K.tanggal_mulai ? ' – ' + tgl(K.tanggal_selesai) : '')],
+    ['Lokasi', esc(K.lokasi || '-')],
+    ['Ketua pelaksana', esc(K.ketua || '-')],
+    ['Anggaran', rupiah(K.anggaran)],
+    ['Diajukan oleh', esc(K.pengaju || '-')],
+    ['Peserta & panitia', `${K.jumlah_peserta} / ${K.target_peserta} <div class="progress" style="margin-top:6px"><i style="width:${pct}%"></i></div>`],
+  ].map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  kDesk.textContent = K.deskripsi || '';
+  const saldo = K.total_pemasukan - K.total_pengeluaran;
+  money.innerHTML = [
+    ['Pemasukan', K.total_pemasukan, 'var(--ok-soft)', 'var(--ok)'],
+    ['Pengeluaran', K.total_pengeluaran, 'var(--bad-soft)', 'var(--bad)'],
+    ['Saldo', saldo, 'var(--brand-soft)', 'var(--brand)'],
+  ].map(([k, v, bg, fg]) => `<div class="money" style="background:${bg};color:${fg}"><div class="k">${k}</div><div class="v">${rupiah(v)}</div></div>`).join('');
+}
+</script>
+</body>
+</html>

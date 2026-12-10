@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kegiatan — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="content" hidden>
+  <div id="info" style="margin-bottom:14px"></div>
+  <div id="crud"></div>
+</div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/crud.js"></script>
+<script>
+(async () => {
+  const user = await initLayout('Kegiatan', 'Pengajuan, verifikasi dan pelaksanaan kegiatan');
+  if (!user) return;
+  const admin = user.role === 'admin';
+  const own = (r) => admin || +r.id_organisasi === +user.id_organisasi;
+
+  info.innerHTML = admin
+    ? '<div class="note info">Kegiatan berstatus <b>diajukan</b> menunggu verifikasi Anda. Gunakan tombol ✓ untuk menyetujui atau menolak.</div>'
+    : '<div class="note info">Kegiatan yang Anda ajukan akan berstatus <b>diajukan</b> sampai diverifikasi Admin Kemahasiswaan.</div>';
+
+  const [orgs, kats] = await Promise.all([
+    options('organisasi.php', 'id_organisasi', (o) => `${o.singkatan} — ${o.nama_organisasi}`),
+    options('kategori.php', 'id_kategori', (k) => k.nama_kategori),
+  ]);
+  const STATUS = ['diajukan', 'disetujui', 'ditolak', 'berjalan', 'selesai'];
+
+  const page = crudPage({
+    endpoint: 'kegiatan.php', idKey: 'id_kegiatan', entity: 'Kegiatan',
+    addText: admin ? 'Tambah Kegiatan' : 'Ajukan Kegiatan',
+    searchPlaceholder: 'Cari nama kegiatan, lokasi...',
+    labelOf: (r) => r.nama_kegiatan,
+    filters: [
+      { name: 'status', label: 'Semua status', options: STATUS.map((s) => ({ value: s, label: s })) },
+      { name: 'id_kategori', label: 'Semua kategori', options: kats },
+      ...(admin ? [{ name: 'id_organisasi', label: 'Semua organisasi', options: orgs.map((o) => ({ ...o, label: o.label.split(' — ')[0] })) }] : []),
+    ],
+    columns: [
+      { label: 'Kegiatan', render: (r) => `<a href="kegiatan-detail.html?id=${r.id_kegiatan}" class="strong" style="color:var(--ink)">${esc(r.nama_kegiatan)}</a><div class="dim">${esc(r.kategori)} · ${esc(r.lokasi || '-')}</div>` },
+      { label: 'Organisasi', render: (r) => `<b>${esc(r.organisasi)}</b>` },
+      { label: 'Tanggal', render: (r) => tgl(r.tanggal_mulai) + (r.tanggal_selesai !== r.tanggal_mulai ? `<div class="dim">s.d. ${tgl(r.tanggal_selesai)}</div>` : '') },
+      { label: 'Anggaran', cls: 'num', render: (r) => rupiah(r.anggaran) },
+      { label: 'Peserta', cls: 'num', render: (r) => `${r.jumlah_peserta}<span class="dim"> / ${r.target_peserta}</span>` },
+      { label: 'Status', render: (r) => badge(r.status) + (r.catatan_admin ? `<div class="dim" title="${esc(r.catatan_admin)}">${esc(r.catatan_admin).slice(0, 32)}</div>` : '') },
+    ],
+    extraActions: (r) =>
+      (admin && r.status === 'diajukan' ? `<button class="icon-btn" title="Verifikasi" data-verif="${r.id_kegiatan}" style="color:var(--ok)">${icon('check')}</button>` : '') +
+      `<a class="icon-btn" title="Detail" href="kegiatan-detail.html?id=${r.id_kegiatan}">${icon('eye')}</a>`,
+    canEdit: own,
+    canDelete: (r) => admin || (own(r) && ['diajukan', 'ditolak'].includes(r.status)),
+    formFields: async (row) => {
+      const mhs = await options('mahasiswa.php', 'id_mahasiswa', (m) => `${m.nama} (${m.nim})`);
+      let statusOpts = STATUS;
+      if (!admin) {
+        const s = row?.status;
+        statusOpts = !row ? ['diajukan'] : s === 'disetujui' ? ['disetujui', 'berjalan', 'selesai'] : s === 'berjalan' ? ['berjalan', 'selesai'] : [s === 'ditolak' ? 'diajukan' : s];
+      }
+      return [
+        { name: 'nama_kegiatan', label: 'Nama kegiatan', required: true, full: true },
+        ...(admin ? [{ name: 'id_organisasi', label: 'Organisasi', type: 'select', options: orgs, required: true }] : []),
+        { name: 'id_kategori', label: 'Kategori', type: 'select', options: kats, required: true },
+        { name: 'tanggal_mulai', label: 'Tanggal mulai', type: 'date', required: true },
+        { name: 'tanggal_selesai', label: 'Tanggal selesai', type: 'date', required: true },
+        { name: 'lokasi', label: 'Lokasi' },
+        { name: 'anggaran', label: 'Anggaran (Rp)', type: 'number', required: true },
+        { name: 'target_peserta', label: 'Target peserta', type: 'number' },
+        { name: 'id_ketua', label: 'Ketua pelaksana', type: 'select', options: mhs },
+        { name: 'status', label: 'Status', type: 'select', options: statusOpts.map((s) => ({ value: s, label: s })), required: true,
+          help: !admin && row?.status === 'ditolak' ? 'Menyimpan perubahan akan mengajukan ulang kegiatan.' : '' },
+        { name: 'deskripsi', label: 'Deskripsi / tujuan kegiatan', type: 'textarea', full: true },
+      ];
+    },
+    defaults: { status: admin ? 'disetujui' : 'diajukan' },
+    toForm: (r) => (!admin && r.status === 'ditolak' ? { ...r, status: 'diajukan' } : r),
+    afterRender: (root, rows) => {
+      root.querySelectorAll('[data-verif]').forEach((b) => (b.onclick = () => {
+        const r = rows.find((x) => String(x.id_kegiatan) === b.dataset.verif);
+        openForm({
+          title: 'Verifikasi: ' + r.nama_kegiatan, submitText: 'Simpan Keputusan',
+          fields: [
+            { name: 'status', label: 'Keputusan', type: 'select', required: true, full: true, options: [{ value: 'disetujui', label: 'Setujui' }, { value: 'ditolak', label: 'Tolak' }] },
+            { name: 'catatan_admin', label: 'Catatan / alasan', type: 'textarea', full: true, help: 'Wajib diisi jika kegiatan ditolak.' },
+          ],
+          onSubmit: async (data) => {
+            const res = await api(`kegiatan.php?action=verifikasi&id=${r.id_kegiatan}`, { method: 'POST', body: data });
+            toast(res.message); page.reload();
+          },
+        });
+      }));
+    },
+  });
+})();
+</script>
+</body>
+</html>

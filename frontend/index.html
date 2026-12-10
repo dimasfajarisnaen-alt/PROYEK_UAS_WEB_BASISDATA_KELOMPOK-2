@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="login-page">
+    <section class="login-hero">
+      <div class="brand" style="padding:0"><div class="brand-mark">S</div><div><b>SIORMAWA</b><small>Sistem Informasi Organisasi Mahasiswa</small></div></div>
+      <div>
+        <h1>Kelola kegiatan ormawa dari pengajuan sampai laporan.</h1>
+        <p>Satu tempat untuk mengajukan proposal kegiatan, verifikasi kemahasiswaan, mencatat panitia, peserta, kehadiran, dan keuangan.</p>
+        <div class="hero-points">
+          <div><span>✓</span>Pengajuan & persetujuan kegiatan secara online</div>
+          <div><span>✓</span>Rekap peserta, kehadiran, dan keuangan per kegiatan</div>
+          <div><span>✓</span>Dashboard grafik + integrasi Google Data Studio</div>
+        </div>
+      </div>
+      <small style="color:#8f93c4">Tugas Sistem Basis Data dan Web</small>
+    </section>
+
+    <section class="login-form-wrap">
+      <form class="login-card" id="loginForm" novalidate>
+        <h2>Selamat datang 👋</h2>
+        <div class="sub">Masuk untuk mengelola kegiatan organisasi.</div>
+        <div class="field" data-f="email"><label>Email</label><input class="input" type="email" name="email" placeholder="nama@kampus.ac.id" required><span class="err"></span></div>
+        <div class="field" data-f="password"><label>Password</label><input class="input" type="password" name="password" placeholder="••••••••" required><span class="err"></span></div>
+        <button class="btn" style="width:100%;padding:11px" type="submit">Masuk</button>
+        <div class="demo">
+          Akun demo — Admin: <code>admin@kampus.ac.id</code> / <code>admin123</code><br>
+          Pengurus: <code>himasi@kampus.ac.id</code> / <code>pengurus123</code>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <script src="assets/js/app.js"></script>
+  <script>
+    // Jika sudah login, langsung ke dashboard
+    api('auth.php?action=me').then(() => (location.href = 'dashboard.html')).catch(() => {});
+
+    const form = document.getElementById('loginForm');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      form.querySelectorAll('.field').forEach((f) => { f.classList.remove('has-err'); f.querySelector('.err').textContent = ''; });
+      const btn = form.querySelector('button');
+      btn.disabled = true; btn.textContent = 'Memproses...';
+      try {
+        await api('auth.php?action=login', { method: 'POST', body: { email: form.email.value, password: form.password.value } });
+        location.href = 'dashboard.html';
+      } catch (err) {
+        Object.entries(err.errors || {}).forEach(([k, m]) => markErr(form, k, m));
+        toast(err.message, 'bad');
+        btn.disabled = false; btn.textContent = 'Masuk';
+      }
+    };
+  </script>
+</body>
+</html>

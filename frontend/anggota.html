@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keanggotaan — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="content" hidden><div id="crud"></div></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/crud.js"></script>
+<script>
+const TITLE = "Keanggotaan", SUB = "Pengurus & anggota setiap organisasi per periode";
+(async () => {
+  const user = await initLayout(TITLE, SUB); if (!user) return;
+  const admin = user.role === 'admin';
+  const orgs = await options('organisasi.php', 'id_organisasi', (o) => o.singkatan);
+  const own = (r) => admin || +r.id_organisasi === +user.id_organisasi;
+  const y = new Date().getFullYear();
+  crudPage({
+    endpoint: 'anggota.php', idKey: 'id_anggota', entity: 'Anggota', addText: 'Tambah Anggota',
+    searchPlaceholder: 'Cari nama, NIM, jabatan...', labelOf: (r) => r.nama,
+    baseQuery: admin ? {} : { id_organisasi: user.id_organisasi },
+    canEdit: own, canDelete: own,
+    filters: [
+      ...(admin ? [{ name: 'id_organisasi', label: 'Semua organisasi', options: orgs }] : []),
+      { name: 'status', label: 'Semua status', options: [{ value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Nonaktif' }] },
+    ],
+    columns: [
+      { label: 'Mahasiswa', render: (r) => `<span class="strong">${esc(r.nama)}</span><div class="dim">${esc(r.nim)} · ${esc(r.prodi)}</div>` },
+      { label: 'Organisasi', render: (r) => `<b>${esc(r.organisasi)}</b>` },
+      { label: 'Jabatan', key: 'jabatan' },
+      { label: 'Periode', key: 'periode' },
+      { label: 'Status', render: (r) => badge(r.status) },
+    ],
+    formFields: async () => [
+      ...(admin ? [{ name: 'id_organisasi', label: 'Organisasi', type: 'select', options: orgs, required: true, full: true }] : []),
+      { name: 'id_mahasiswa', label: 'Mahasiswa', type: 'select', required: true, full: true, options: await options('mahasiswa.php', 'id_mahasiswa', (m) => `${m.nama} (${m.nim})`) },
+      { name: 'jabatan', label: 'Jabatan', type: 'select', required: true, options: ['Ketua','Wakil Ketua','Sekretaris','Bendahara','Koordinator Divisi','Anggota'].map((j) => ({ value: j, label: j })) },
+      { name: 'periode', label: 'Periode', required: true, placeholder: `${y}/${y+1}` },
+      { name: 'status', label: 'Status', type: 'select', required: true, options: [{ value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Nonaktif' }] },
+    ],
+    defaults: { jabatan: 'Anggota', periode: `${y}/${y+1}`, status: 'aktif' },
+    beforeSubmit: (d) => (admin ? d : { ...d, id_organisasi: user.id_organisasi }),
+  });
+})();
+</script>
+</body>
+</html>

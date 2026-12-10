@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kategori Kegiatan — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="content" hidden><div id="crud"></div></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/crud.js"></script>
+<script>
+const TITLE = "Kategori Kegiatan", SUB = "Jenis-jenis kegiatan organisasi";
+(async () => {
+  const user = await initLayout(TITLE, SUB); if (!user) return;
+  const admin = user.role === 'admin';
+  crudPage({
+    endpoint: 'kategori.php', idKey: 'id_kategori', entity: 'Kategori', addText: 'Tambah Kategori',
+    searchPlaceholder: 'Cari kategori...', labelOf: (r) => r.nama_kategori,
+    canCreate: admin, canEdit: () => admin, canDelete: () => admin,
+    columns: [
+      { label: 'Nama kategori', render: (r) => `<span class="strong">${esc(r.nama_kategori)}</span>` },
+      { label: 'Jumlah kegiatan', cls: 'num', key: 'jumlah_kegiatan' },
+    ],
+    formFields: async () => [{ name: 'nama_kategori', label: 'Nama kategori', required: true, full: true }],
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Organisasi — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="content" hidden><div id="crud"></div></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/crud.js"></script>
+<script>
+const TITLE = "Organisasi", SUB = "Data organisasi mahasiswa (BEM, DPM, HIMA, UKM)";
+(async () => {
+  const user = await initLayout(TITLE, SUB); if (!user) return;
+  const admin = user.role === 'admin';
+  const JENIS = ['BEM','DPM','HIMA','UKM'].map((j) => ({ value: j, label: j }));
+  crudPage({
+    endpoint: 'organisasi.php', idKey: 'id_organisasi', entity: 'Organisasi', addText: 'Tambah Organisasi',
+    searchPlaceholder: 'Cari nama, singkatan, pembina...', labelOf: (r) => r.nama_organisasi,
+    canCreate: admin, canEdit: () => admin, canDelete: () => admin,
+    filters: [{ name: 'jenis', label: 'Semua jenis', options: JENIS }],
+    columns: [
+      { label: 'Organisasi', render: (r) => `<span class="strong">${esc(r.nama_organisasi)}</span><div class="dim">${esc(r.singkatan)}</div>` },
+      { label: 'Jenis', render: (r) => `<span class="badge b-admin">${esc(r.jenis)}</span>` },
+      { label: 'Pembina', key: 'pembina' },
+      { label: 'Berdiri', key: 'tahun_berdiri' },
+      { label: 'Anggota aktif', cls: 'num', key: 'jumlah_anggota' },
+      { label: 'Kegiatan', cls: 'num', key: 'jumlah_kegiatan' },
+    ],
+    formFields: async () => [
+      { name: 'nama_organisasi', label: 'Nama organisasi', required: true, full: true },
+      { name: 'singkatan', label: 'Singkatan', required: true },
+      { name: 'jenis', label: 'Jenis', type: 'select', options: JENIS, required: true },
+      { name: 'pembina', label: 'Dosen pembina' },
+      { name: 'tahun_berdiri', label: 'Tahun berdiri', type: 'number' },
+      { name: 'deskripsi', label: 'Deskripsi', type: 'textarea', full: true },
+    ],
+  });
+})();
+</script>
+</body>
+</html>

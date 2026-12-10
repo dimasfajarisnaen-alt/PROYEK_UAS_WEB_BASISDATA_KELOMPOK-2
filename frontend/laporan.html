@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laporan — SIORMAWA</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>
+    @media print {
+      .sidebar, .topbar, .no-print { display: none !important; }
+      .content { padding: 0; }
+      .card { box-shadow: none; border: 0; }
+      body { background: #fff; }
+    }
+  </style>
+</head>
+<body>
+<div id="content" hidden>
+  <div class="card no-print" style="margin-bottom:16px">
+    <div class="card-head"><h2>Google Data Studio (Looker Studio)</h2></div>
+    <div class="card-body" id="ds"></div>
+  </div>
+
+  <div class="card no-print" style="margin-bottom:16px">
+    <div class="card-head"><h2>Export data (CSV) — sumber data Data Studio</h2></div>
+    <div class="card-body">
+      <div class="export-grid">
+        <div class="export-item"><b>Rekap kegiatan</b><p>Satu baris per kegiatan: organisasi, kategori, status, anggaran, peserta, kehadiran, pemasukan & pengeluaran.</p><a class="btn btn-ghost" href="../backend/api/export.php?data=kegiatan"></a></div>
+        <div class="export-item"><b>Transaksi keuangan</b><p>Semua pemasukan & pengeluaran beserta kegiatan dan organisasinya.</p><a class="btn btn-ghost" href="../backend/api/export.php?data=keuangan"></a></div>
+        <div class="export-item"><b>Peserta & kehadiran</b><p>Data panitia/peserta tiap kegiatan lengkap dengan prodi, angkatan dan kehadiran.</p><a class="btn btn-ghost" href="../backend/api/export.php?data=peserta"></a></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Rekapitulasi Kegiatan Organisasi Mahasiswa</h2><div class="dim" style="color:var(--muted)" id="rekapSub"></div></div>
+      <div class="toolbar no-print"><select class="input" id="fStatus"><option value="">Semua status</option></select><button class="btn" onclick="window.print()">Cetak / PDF</button></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>No</th><th>Kegiatan</th><th>Organisasi</th><th>Tanggal</th><th>Status</th><th class="num">Peserta</th><th class="num">Anggaran</th><th class="num">Pemasukan</th><th class="num">Pengeluaran</th><th class="num">Saldo</th></tr></thead>
+      <tbody id="rekap"></tbody>
+      <tfoot id="rekapFoot"></tfoot>
+    </table></div>
+  </div>
+</div>
+<script src="assets/js/app.js"></script>
+<script>
+(async () => {
+  if (!(await initLayout('Laporan & Data Studio', 'Export data, visualisasi Data Studio dan rekap kegiatan'))) return;
+  document.querySelectorAll('.export-item a').forEach((a) => (a.innerHTML = icon('download') + 'Unduh CSV'));
+  ['diajukan', 'disetujui', 'ditolak', 'berjalan', 'selesai'].forEach((s) => fStatus.add(new Option(s, s)));
+  fStatus.onchange = loadRekap;
+
+  const d = (await api('dashboard.php')).data;
+  ds.innerHTML = d.datastudio_embed_url
+    ? `<iframe src="${esc(d.datastudio_embed_url)}" style="width:100%;height:720px;border:0;border-radius:12px" allowfullscreen sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>`
+    : `<div class="embed-box"><b style="color:var(--ink)">Laporan Data Studio belum dihubungkan.</b>
+        <ol>
+          <li>Unduh CSV <b>Rekap kegiatan</b> di bawah, lalu impor ke Google Sheets (File › Impor).</li>
+          <li>Buka <a href="https://lookerstudio.google.com" target="_blank" rel="noopener">lookerstudio.google.com</a> › Buat › Laporan › pilih konektor <b>Google Sheets</b> › pilih sheet tadi.</li>
+          <li>Tambahkan grafik (scorecard, time series, pie, bar) sesuai kebutuhan.</li>
+          <li>Klik <b>Bagikan › Sematkan laporan (Embed report)</b>, salin URL embed.</li>
+          <li>Tempel URL tersebut di <code>backend/config/config.php</code> pada <code>datastudio_embed_url</code>. Laporan akan tampil di sini.</li>
+        </ol></div>`;
+  loadRekap();
+})();
+
+async function loadRekap() {
+  const rows = (await api('kegiatan.php' + (fStatus.value ? '?status=' + fStatus.value : ''))).data.slice().reverse();
+  rekapSub.textContent = `Dicetak ${tgl(new Date().toISOString())} · ${rows.length} kegiatan`;
+  const sum = { a: 0, p: 0, k: 0, n: 0 };
+  rekap.innerHTML = rows.map((r, i) => {
+    sum.a += +r.anggaran; sum.p += +r.total_pemasukan; sum.k += +r.total_pengeluaran; sum.n += +r.jumlah_peserta;
+    return `<tr><td class="dim">${i + 1}</td><td><b>${esc(r.nama_kegiatan)}</b><div class="dim">${esc(r.kategori)}</div></td><td>${esc(r.organisasi)}</td>
+      <td>${tgl(r.tanggal_mulai)}</td><td>${badge(r.status)}</td><td class="num">${r.jumlah_peserta}</td><td class="num">${rupiah(r.anggaran)}</td>
+      <td class="num">${rupiah(r.total_pemasukan)}</td><td class="num">${rupiah(r.total_pengeluaran)}</td><td class="num"><b>${rupiah(r.total_pemasukan - r.total_pengeluaran)}</b></td></tr>`;
+  }).join('') || '<tr><td colspan="10" class="empty">Tidak ada data.</td></tr>';
+  rekapFoot.innerHTML = `<tr style="font-weight:700"><td colspan="5">Total</td><td class="num">${sum.n}</td><td class="num">${rupiah(sum.a)}</td><td class="num">${rupiah(sum.p)}</td><td class="num">${rupiah(sum.k)}</td><td class="num">${rupiah(sum.p - sum.k)}</td></tr>`;
+}
+</script>
+</body>
+</html>
